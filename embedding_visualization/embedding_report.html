@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Embedding Model Comparison</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;0,9..144,800;1,9..144,400&family=JetBrains+Mono:wght@400;500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --paper:#f4ede0; --paper-dark:#e8dcc4; --ink:#1a1612; --ink-soft:#4a4036;
+  --ink-faint:#8a7e6f; --accent:#b8431f; --accent-soft:#d4634a; --rule:#c9bda6;
+  --cool:#2d4a5c; --good:#5a7a3a; --warn:#c08a30;
+  --grid:rgba(26,22,18,0.06);
+  --m1:#b8431f; --m2:#2d4a5c; --m3:#7a6034; --m4:#5a4a8a; --m5:#3a6a5c; --m6:#8a3a5a;
+}
+* { box-sizing:border-box; margin:0; padding:0; }
+html, body {
+  background:var(--paper); color:var(--ink);
+  font-family:'Inter', sans-serif; line-height:1.55;
+  background-image:
+    repeating-linear-gradient(0deg, var(--grid) 0 1px, transparent 1px 80px),
+    repeating-linear-gradient(90deg, var(--grid) 0 1px, transparent 1px 80px);
+}
+.container { max-width:1280px; margin:0 auto; padding:60px 48px 120px; }
+
+.masthead {
+  border-top:3px double var(--ink); border-bottom:1px solid var(--ink);
+  padding:18px 0; margin-bottom:48px;
+  display:flex; justify-content:space-between; align-items:baseline;
+  font-family:'JetBrains Mono', monospace; font-size:11px;
+  letter-spacing:0.15em; text-transform:uppercase; color:var(--ink-soft);
+}
+.masthead .vol { font-weight:700; color:var(--ink); }
+
+.title-block { margin-bottom:48px; max-width:920px; }
+.eyebrow {
+  font-family:'JetBrains Mono', monospace; font-size:12px;
+  letter-spacing:0.25em; text-transform:uppercase; color:var(--accent);
+  margin-bottom:24px; display:flex; align-items:center; gap:14px;
+}
+.eyebrow::before { content:""; height:1px; background:var(--accent); flex:0 0 32px; }
+.eyebrow::after  { content:""; height:1px; background:var(--accent); flex:1; }
+
+h1 {
+  font-family:'Fraunces', serif; font-weight:600;
+  font-size:clamp(40px, 6vw, 72px); line-height:0.95;
+  letter-spacing:-0.025em;
+  font-variation-settings:"opsz" 144, "SOFT" 50;
+}
+h1 em { font-style:italic; font-weight:400; color:var(--accent); }
+.subtitle {
+  font-family:'Fraunces', serif; font-style:italic;
+  font-size:20px; color:var(--ink-soft); margin-top:20px;
+  font-variation-settings:"opsz" 36;
+}
+
+.run-meta {
+  display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr));
+  gap:0; border:1px solid var(--rule);
+  margin-bottom:48px;
+}
+.meta-cell {
+  padding:18px 20px; border-right:1px solid var(--rule);
+}
+.meta-cell:last-child { border-right:none; }
+.meta-cell .ml {
+  font-family:'JetBrains Mono', monospace; font-size:10px;
+  letter-spacing:0.2em; text-transform:uppercase; color:var(--ink-faint);
+  margin-bottom:6px;
+}
+.meta-cell .mv {
+  font-family:'Fraunces', serif; font-size:24px; font-weight:600;
+  font-variation-settings:"opsz" 36;
+}
+
+/* sections */
+section { margin-bottom:80px; }
+.section-header {
+  display:grid; grid-template-columns:1fr auto;
+  gap:24px; align-items:end;
+  margin-bottom:28px; padding-bottom:16px;
+  border-bottom:1px solid var(--rule);
+}
+.section-header h2 {
+  font-family:'Fraunces', serif; font-size:34px; font-weight:600;
+  letter-spacing:-0.015em;
+  font-variation-settings:"opsz" 60;
+}
+.section-header h2 em { color:var(--accent); font-style:italic; font-weight:400; }
+.section-meta {
+  font-family:'JetBrains Mono', monospace; font-size:11px;
+  letter-spacing:0.15em; text-transform:uppercase; color:var(--ink-faint);
+}
+.section-intro {
+  font-family:'Fraunces', serif; font-size:17px; color:var(--ink-soft);
+  max-width:760px; margin-bottom:24px;
+  font-variation-settings:"opsz" 24;
+}
+
+/* model overview cards */
+.model-cards {
+  display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr));
+  gap:0; border-top:1px solid var(--ink); border-left:1px solid var(--ink);
+}
+.model-card {
+  border-right:1px solid var(--ink); border-bottom:1px solid var(--ink);
+  padding:24px; background:#faf6ec;
+}
+.model-card .mc-color {
+  width:36px; height:6px; margin-bottom:14px;
+}
+.model-card .mc-name {
+  font-family:'JetBrains Mono', monospace; font-size:13px; font-weight:500;
+  word-break:break-word; margin-bottom:14px; color:var(--ink);
+}
+.model-card .mc-stats {
+  display:grid; grid-template-columns:1fr 1fr; gap:8px 16px;
+  font-family:'JetBrains Mono', monospace; font-size:11px;
+}
+.model-card .mc-stats .lbl { color:var(--ink-faint); letter-spacing:0.1em; text-transform:uppercase; font-size:9px; }
+.model-card .mc-stats .val { color:var(--ink); font-weight:500; }
+.model-card .mc-prefix {
+  margin-top:14px; padding:8px 10px;
+  background:var(--paper); border-left:2px solid var(--accent);
+  font-family:'JetBrains Mono', monospace; font-size:11px;
+  color:var(--ink-soft);
+}
+.model-card .mc-prefix .pl { color:var(--ink-faint); font-size:9px; letter-spacing:0.15em; text-transform:uppercase; }
+
+/* tokenization comparison */
+.tok-block {
+  background:#faf6ec; border:1px solid var(--rule); padding:24px;
+  margin-bottom:18px;
+}
+.tok-block .tb-sentence {
+  font-family:'Fraunces', serif; font-style:italic; font-size:22px;
+  color:var(--ink); padding-bottom:16px; margin-bottom:16px;
+  border-bottom:1px dashed var(--rule);
+  font-variation-settings:"opsz" 36;
+}
+.tok-row {
+  display:grid; grid-template-columns:240px 1fr;
+  gap:20px; padding:14px 0;
+  border-bottom:1px dashed var(--rule);
+  align-items:start;
+}
+.tok-row:last-child { border-bottom:none; }
+.tok-row .tr-meta {
+  font-family:'JetBrains Mono', monospace; font-size:11px;
+}
+.tok-row .tr-meta .tr-mname {
+  font-weight:700; color:var(--ink); margin-bottom:4px;
+  word-break:break-word;
+}
+.tok-row .tr-meta .tr-count {
+  color:var(--ink-faint);
+}
+.tok-row .tr-meta .tr-color {
+  width:24px; height:4px; margin-bottom:8px;
+}
+.tok-list {
+  display:flex; flex-wrap:wrap; gap:6px;
+}
+.tok {
+  font-family:'JetBrains Mono', monospace;
+  font-size:12px; padding:5px 9px;
+  background:var(--paper); border:1px solid var(--ink-faint);
+  white-space:nowrap;
+}
+.tok.special { background:var(--ink); color:var(--paper); border-color:var(--ink); }
+.tok.subword { border-color:var(--accent); color:var(--accent); }
+.tok.subword::before { content:""; }
+
+.tok-legend {
+  font-family:'JetBrains Mono', monospace; font-size:10px;
+  color:var(--ink-faint);
+  margin-bottom:16px; display:flex; gap:18px; flex-wrap:wrap;
+}
+.tok-legend span { display:inline-flex; align-items:center; gap:6px; }
+.tok-legend .sw {
+  width:10px; height:10px; display:inline-block; border:1px solid;
+}
+
+/* embedding preview */
+.emb-block { background:#faf6ec; border:1px solid var(--rule); padding:24px; margin-bottom:18px; }
+.emb-block .eb-sentence {
+  font-family:'Fraunces', serif; font-style:italic; font-size:18px;
+  color:var(--ink-soft); margin-bottom:16px;
+  font-variation-settings:"opsz" 24;
+}
+.emb-row {
+  display:grid; grid-template-columns:240px 1fr;
+  gap:20px; align-items:center; padding:8px 0;
+}
+.emb-row .er-label {
+  font-family:'JetBrains Mono', monospace; font-size:11px;
+  word-break:break-word;
+}
+.emb-row .er-cells {
+  display:grid; grid-template-columns:repeat(32, 1fr);
+  gap:1px; height:24px;
+}
+.emb-row .er-cells > div {
+  transition:transform 0.15s;
+}
+.emb-row .er-cells > div:hover {
+  transform:scaleY(1.4); z-index:5; box-shadow:0 0 0 1px var(--ink);
+}
+
+/* similarity */
+.sim-grid {
+  display:grid; grid-template-columns:repeat(auto-fit, minmax(420px, 1fr));
+  gap:24px;
+}
+.sim-card {
+  background:#faf6ec; border:1px solid var(--rule); padding:24px;
+}
+.sim-card h3 {
+  font-family:'JetBrains Mono', monospace; font-size:12px;
+  letter-spacing:0.15em; text-transform:uppercase;
+  margin-bottom:4px;
+  word-break:break-word;
+}
+.sim-card .sh-color { width:40px; height:5px; margin-bottom:10px; }
+.sim-table { width:100%; border-collapse:separate; border-spacing:2px; margin-top:12px; }
+.sim-table th, .sim-table td {
+  font-family:'JetBrains Mono', monospace; font-size:10px;
+  padding:8px 4px; text-align:center;
+}
+.sim-table th {
+  font-weight:500; color:var(--ink-soft); background:var(--paper);
+  vertical-align:bottom; max-width:80px; line-height:1.2;
+}
+.sim-table td { font-weight:600; color:var(--ink); border-radius:2px; }
+
+/* divergence panel */
+.diverge-panel {
+  background:var(--paper-dark); padding:28px;
+  border-left:4px solid var(--accent);
+}
+.diverge-panel h3 {
+  font-family:'Fraunces', serif; font-size:24px;
+  margin-bottom:14px;
+  font-variation-settings:"opsz" 36;
+}
+.diverge-panel p {
+  font-family:'Fraunces', serif; font-size:16px;
+  line-height:1.6; color:var(--ink-soft); margin-bottom:10px;
+  font-variation-settings:"opsz" 24;
+}
+.diverge-list {
+  margin-top:16px; display:grid; gap:10px;
+  font-family:'JetBrains Mono', monospace; font-size:12px;
+}
+.diverge-list .dl-item {
+  background:var(--paper); padding:10px 14px; border-left:2px solid var(--accent);
+}
+.diverge-list .dl-pair {
+  color:var(--ink-soft); font-size:11px;
+}
+.diverge-list .dl-delta {
+  color:var(--accent); font-weight:700;
+}
+
+footer {
+  margin-top:80px; padding-top:24px; border-top:1px solid var(--rule);
+  font-family:'JetBrains Mono', monospace; font-size:11px;
+  color:var(--ink-faint); letter-spacing:0.1em; text-transform:uppercase;
+  text-align:center;
+}
+
+@media (max-width: 880px) {
+  .container { padding:32px 20px 80px; }
+  .tok-row, .emb-row { grid-template-columns:1fr; gap:8px; }
+  .run-meta { grid-template-columns:1fr 1fr; }
+}
+</style>
+</head>
+<body>
+
+<div class="container">
+
+  <div class="masthead">
+    <div><span class="vol">Vol. II</span> &nbsp;·&nbsp; A Field Guide to Vectors</div>
+    <div>side-by-side · real models · live data</div>
+  </div>
+
+  <div class="title-block">
+    <div class="eyebrow"><span>Comparison report</span></div>
+    <h1>How <em>different models</em> see the same words.</h1>
+    <p class="subtitle">Run your sentences through several embedding models and watch them disagree — on tokenization, on dimension, and on what counts as similar.</p>
+  </div>
+
+  <div class="run-meta" id="run-meta"></div>
+
+  <!-- Models overview -->
+  <section>
+    <div class="section-header">
+      <h2>The <em>models</em> in this run.</h2>
+      <div class="section-meta">overview · architecture &amp; tokenizer</div>
+    </div>
+    <p class="section-intro">Every model brings its own tokenizer, vocabulary size, embedding dimension and context length. These choices alone affect cost, storage, and what a "token" even means.</p>
+    <div class="model-cards" id="model-cards"></div>
+  </section>
+
+  <!-- Tokenization -->
+  <section>
+    <div class="section-header">
+      <h2>How each model <em>splits your text</em>.</h2>
+      <div class="section-meta">tokenization · subword behaviour</div>
+    </div>
+    <p class="section-intro">Same sentence, different slicing. Models trained on different corpora or with different vocabulary sizes will fragment rare and long words in different ways. Subword tokens are highlighted in red — these are word pieces, not whole words.</p>
+    <div class="tok-legend">
+      <span><span class="sw" style="background:var(--ink);"></span> special token</span>
+      <span><span class="sw" style="background:var(--paper); border-color:var(--ink-faint);"></span> whole word</span>
+      <span><span class="sw" style="background:var(--paper); border-color:var(--accent);"></span> subword piece</span>
+    </div>
+    <div id="tok-blocks"></div>
+  </section>
+
+  <!-- Embeddings preview -->
+  <section>
+    <div class="section-header">
+      <h2>The vectors <em>themselves</em>.</h2>
+      <div class="section-meta">first 32 of N dims · sentence embedding</div>
+    </div>
+    <p class="section-intro">Each row below is a fingerprint of one sentence under one model. Different models live in different vector spaces — you can't compare a vector from model A to one from model B directly. But you can compare patterns and shape.</p>
+    <div id="emb-blocks"></div>
+  </section>
+
+  <!-- Similarity matrices -->
+  <section>
+    <div class="section-header">
+      <h2>Who agrees on <em>what's similar</em>?</h2>
+      <div class="section-meta">cosine similarity · pairwise</div>
+    </div>
+    <p class="section-intro">Each card shows one model's view of how related your sentences are. Strong models put genuinely related ideas closer together (high values off the diagonal); weaker or less domain-appropriate ones blur the distinctions.</p>
+    <div class="sim-grid" id="sim-grid"></div>
+  </section>
+
+  <!-- Divergence -->
+  <section>
+    <div class="section-header">
+      <h2>Where they <em>disagree most</em>.</h2>
+      <div class="section-meta">cross-model divergence</div>
+    </div>
+    <p class="section-intro">For each pair of sentences, we can compute the spread of similarity scores across all models. Larger spreads mean the models genuinely disagree about the relationship — those are the pairs worth investigating on your own data.</p>
+    <div class="diverge-panel" id="diverge-panel"></div>
+  </section>
+
+  <footer>Generated by embed_compare.py · open source · MIT</footer>
+
+</div>
+
+<script>
+const REPORT_DATA = {"generated_at": "2026-05-02 15:21", "sentences": ["this food is scrumptious", "this food is really tasty", "this food is not tasty", "this food is heavenly"], "models": [{"model_name": "sentence-transformers/all-MiniLM-L6-v2", "prefix": "", "hidden_dim": 384, "max_seq_length": 256, "vocab_size": 30522, "tokenizer_class": "BertTokenizer", "per_sentence": [{"tokens": ["[CLS]", "this", "food", "is", "sc", "##rum", "##pt", "##ious", "[SEP]"], "ids": [101, 2023, 2833, 2003, 8040, 6824, 13876, 6313, 102]}, {"tokens": ["[CLS]", "this", "food", "is", "really", "ta", "##sty", "[SEP]"], "ids": [101, 2023, 2833, 2003, 2428, 11937, 21756, 102]}, {"tokens": ["[CLS]", "this", "food", "is", "not", "ta", "##sty", "[SEP]"], "ids": [101, 2023, 2833, 2003, 2025, 11937, 21756, 102]}, {"tokens": ["[CLS]", "this", "food", "is", "heavenly", "[SEP]"], "ids": [101, 2023, 2833, 2003, 16581, 102]}], "embeddings_preview": [[0.05083359777927399, -0.042994335293769836, -0.03518971428275108, 0.05709732323884964, -0.03448790684342384, 0.05959908664226532, 0.019671322777867317, -0.004549091681838036, -0.0925712063908577, -0.016770830377936363, -0.018858181312680244, -0.06503748893737793, 0.0347384475171566, -0.01155456155538559, -0.06603442877531052, -0.055411197245121, 0.1843113750219345, -0.042663443833589554, 0.022306010127067566, -0.01264599896967411, 0.01043942105025053, 0.03419055417180061, 0.005604804027825594, 0.03188890218734741, -0.016123363748192787, 0.027480505406856537, 0.0008767135441303253, -0.028800733387470245, -0.046054545789957047, -0.052401818335056305, -0.029582975432276726, 0.03618032857775688], [0.00635767076164484, -0.026130948215723038, 0.03905898705124855, 0.02298831008374691, -0.09146250039339066, -0.024613400921225548, 0.006413786206394434, -0.07482626289129257, 0.016568340361118317, -0.017921332269906998, 0.019387513399124146, -0.11933513730764389, -0.04834636300802231, -0.0708232894539833, -0.07552823424339294, -0.05947659909725189, 0.18204762041568756, -0.0465235561132431, 0.03040793351829052, -0.13076139986515045, -0.045365117490291595, -0.011318163946270943, 0.05436252802610397, -0.010431947186589241, -0.027904575690627098, -0.018868358805775642, 0.05449661239981651, -0.004038555081933737, -0.004144521430134773, -0.09920427203178406, -0.038722824305295944, 0.03306814283132553], [0.06424558162689209, -0.01906292513012886, -0.013841359876096249, 0.018620628863573074, -0.07040739059448242, -0.08517531305551529, -0.0016375579871237278, -0.08431968837976456, -0.014679983258247375, -0.04242723435163498, 0.03184280917048454, -0.13240739703178406, -0.02898799069225788, -0.08661983907222748, -0.12191149592399597, -0.05013522505760193, 0.1568640023469925, -0.09335895627737045, 0.015429538674652576, -0.04287322983145714, -0.0007243413710966706, 0.03306957334280014, 0.059807609766721725, -0.0038363102357834578, 0.01665719971060753, -0.030588209629058838, 0.07338870316743851, 0.00013802398461848497, -0.027029087767004967, -0.09520845860242844, -0.02801400236785412, 0.03215518221259117], [0.00024088153440970927, -0.014844284392893314, -0.007893570698797703, 0.01708323322236538, -0.09744741022586823, 0.0016848049126565456, 0.07293667644262314, -0.07992667704820633, -0.012540615163743496, -0.009485522285103798, 0.04980417340993881, -0.0711592510342598, 0.0004907567636109889, -0.07974374294281006, -0.022098859772086143, -0.04124416783452034, 0.17253530025482178, -0.04870107024908066, -0.05175263434648514, -0.058082252740859985, -0.013790950179100037, 0.044331733137369156, -0.008793791756033897, 0.004035301506519318, 0.0115255918353796, 0.04694123938679695, 0.053256381303071976, -0.014714020304381847, -0.03303429111838341, -0.10688000172376633, -0.01688263937830925, 0.01693965122103691]], "similarity_matrix": [[1.0, 0.6245, 0.6629, 0.5861], [0.6245, 1.0, 0.8061, 0.7537], [0.6629, 0.8061, 1.0, 0.6657], [0.5861, 0.7537, 0.6657, 1.0]], "embedding_norm": 1.0}, {"model_name": "BAAI/bge-small-en-v1.5", "prefix": "", "hidden_dim": 384, "max_seq_length": 512, "vocab_size": 30522, "tokenizer_class": "BertTokenizer", "per_sentence": [{"tokens": ["[CLS]", "this", "food", "is", "sc", "##rum", "##pt", "##ious", "[SEP]"], "ids": [101, 2023, 2833, 2003, 8040, 6824, 13876, 6313, 102]}, {"tokens": ["[CLS]", "this", "food", "is", "really", "ta", "##sty", "[SEP]"], "ids": [101, 2023, 2833, 2003, 2428, 11937, 21756, 102]}, {"tokens": ["[CLS]", "this", "food", "is", "not", "ta", "##sty", "[SEP]"], "ids": [101, 2023, 2833, 2003, 2025, 11937, 21756, 102]}, {"tokens": ["[CLS]", "this", "food", "is", "heavenly", "[SEP]"], "ids": [101, 2023, 2833, 2003, 16581, 102]}], "embeddings_preview": [[-0.030214296653866768, -0.06603054702281952, 0.002916984260082245, -0.05679731443524361, -0.003352376399561763, 0.024403156712651253, 0.06847558170557022, -0.03611229732632637, 0.0330195389688015, -0.005177399609237909, -0.055142562836408615, -0.0002857569488696754, 0.03323878347873688, 0.004559366963803768, 4.4242729927645996e-05, -0.03682447597384453, 0.08682889491319656, -0.04515509307384491, -0.04989778622984886, -0.02494744583964348, 0.025863105431199074, -0.014306135475635529, -0.030902093276381493, -0.054540980607271194, 0.04440964013338089, 0.040332067757844925, -0.011806105263531208, -0.0005598328425548971, -0.06518590450286865, -0.11469700932502747, 0.0522843636572361, -0.013976460322737694], [-0.029206663370132446, -0.018137356266379356, -0.012773721478879452, -0.0445760153234005, 0.02682151459157467, 0.010610331781208515, 0.03574582561850548, -0.0017872827593237162, 0.013500052504241467, -0.021661415696144104, -0.02036217786371708, -0.03191892057657242, 0.02909855730831623, 0.012970426119863987, 0.017691342160105705, -0.06478886306285858, 0.07394891232252121, -0.08632709830999374, -0.06243041902780533, -0.05675865709781647, 0.01364451739937067, 0.017994653433561325, -0.030450111255049706, -0.05352701619267464, 0.030054815113544464, 0.06264574080705643, 0.02725825272500515, 0.011943911202251911, -0.03533540666103363, -0.13405275344848633, 0.059308066964149475, -0.021976150572299957], [-0.027379494160413742, 0.0024558105506002903, -0.006553035695105791, -0.01216188445687294, 0.015634790062904358, -0.014127758331596851, 0.02330617979168892, -0.037092406302690506, 0.039571478962898254, 0.007349932100623846, -0.005314250942319632, -0.09088143706321716, 0.05513397231698036, 0.034875206649303436, 0.028629064559936523, -0.05752142518758774, 0.04669016972184181, -0.047057248651981354, -0.04746951162815094, -0.011710796505212784, 0.09797541052103043, 0.026358377188444138, -0.021930281072854996, -0.05402781069278717, 0.002849751617759466, 0.05374251306056976, 0.020614247769117355, 0.06017392501235008, -0.06668024510145187, -0.10248682647943497, 0.01833426207304001, -0.04317548871040344], [-0.041902363300323486, -0.04372509941458702, -0.0014305277727544308, -0.0406874343752861, 0.03659628704190254, 0.02559427171945572, 0.06400017440319061, -0.007081065326929092, 0.01830599457025528, 0.002781270071864128, -0.019437354058027267, -0.04284566268324852, 0.02377905696630478, 0.011482493951916695, 0.00291213090531528, -0.047786928713321686, 0.07740404456853867, -0.055921874940395355, -0.10585572570562363, -0.03581502288579941, 0.06005468592047691, -0.0028360432479530573, -0.029838787391781807, -0.03319992870092392, 0.054493118077516556, 0.06619678437709808, 0.025179939344525337, -0.0002201936877099797, -0.029162336140871048, -0.11634095013141632, 0.01774575747549534, -0.04835127294063568]], "similarity_matrix": [[1.0, 0.8955, 0.748, 0.877], [0.8955, 1.0, 0.7647, 0.9102], [0.748, 0.7647, 1.0, 0.7048], [0.877, 0.9102, 0.7048, 1.0]], "embedding_norm": 1.0}, {"model_name": "nomic-ai/nomic-embed-text-v1.5", "prefix": "search_document: ", "hidden_dim": 768, "max_seq_length": 8192, "vocab_size": 30522, "tokenizer_class": "BertTokenizer", "per_sentence": [{"tokens": ["[CLS]", "search", "_", "document", ":", "this", "food", "is", "sc", "##rum", "##pt", "##ious", "[SEP]"], "ids": [101, 3945, 1035, 6254, 1024, 2023, 2833, 2003, 8040, 6824, 13876, 6313, 102]}, {"tokens": ["[CLS]", "search", "_", "document", ":", "this", "food", "is", "really", "ta", "##sty", "[SEP]"], "ids": [101, 3945, 1035, 6254, 1024, 2023, 2833, 2003, 2428, 11937, 21756, 102]}, {"tokens": ["[CLS]", "search", "_", "document", ":", "this", "food", "is", "not", "ta", "##sty", "[SEP]"], "ids": [101, 3945, 1035, 6254, 1024, 2023, 2833, 2003, 2025, 11937, 21756, 102]}, {"tokens": ["[CLS]", "search", "_", "document", ":", "this", "food", "is", "heavenly", "[SEP]"], "ids": [101, 3945, 1035, 6254, 1024, 2023, 2833, 2003, 16581, 102]}], "embeddings_preview": [[0.060262832790613174, 0.09339684993028641, -0.14986036717891693, 0.03764231503009796, 0.007696507964283228, -0.001285471604205668, -0.04047618806362152, 0.012821316719055176, 0.016581539064645767, -0.021608998998999596, -0.018876181915402412, 0.040028832852840424, 0.04656636714935303, 0.05418897420167923, -0.04737365245819092, -0.044776223599910736, -0.03395712003111839, -0.06144777312874794, 0.02430223487317562, 0.08556947112083435, 0.002600976964458823, 0.0348820835351944, -0.0005299525801092386, -0.04633445292711258, 0.024981006979942322, 0.010612434707581997, -0.035727597773075104, -0.02386155165731907, -0.022236257791519165, 0.01282185222953558, -0.03168780729174614, -0.03606222942471504], [-0.005328628234565258, 0.08846405893564224, -0.13488930463790894, 0.021139757707715034, 0.03203419968485832, 0.025266924872994423, -0.0662122443318367, 0.023650063201785088, 0.010469987988471985, -0.023066071793437004, 0.003944532014429569, 0.0191035196185112, 0.057877082377672195, 0.03229551389813423, -0.037877146154642105, -0.07146099209785461, -0.04920036718249321, -0.06547389924526215, 0.06314902007579803, 0.05610028654336929, 0.004647406749427319, 0.004818023182451725, 0.0014738313620910048, -0.05977420136332512, -0.0008013065089471638, -0.008193294517695904, -0.01733185350894928, -0.0028815828263759613, -0.017180269584059715, 0.015818506479263306, -0.019689351320266724, -0.07234178483486176], [0.023813558742403984, 0.07846429944038391, -0.13219907879829407, 0.006500572897493839, 0.044938746839761734, 0.07075296342372894, -0.06963525712490082, 0.0025846059434115887, -0.0026284486521035433, -0.030691005289554596, 0.01057968009263277, 0.03416438028216362, 0.04977928102016449, 0.03553985059261322, -0.03540029376745224, -0.06063729524612427, -0.01664688251912594, -0.029287302866578102, 0.0644429624080658, 0.058793120086193085, 0.014413553290069103, 0.026342138648033142, 0.021546361967921257, -0.059534426778554916, 0.0030737060587853193, -0.007080102805048227, -0.019649509340524673, -0.01407196931540966, -0.03480805084109306, 0.007907894439995289, -0.03771500661969185, -0.044098664075136185], [0.03241749480366707, 0.07838206738233566, -0.15578803420066833, -0.024627188220620155, 0.030926506966352463, 0.03889578580856323, -0.06988022476434708, 0.008167187683284283, -0.02259354665875435, -0.051855333149433136, 0.001669730874709785, 0.0375068373978138, 0.06483102589845657, 0.06149197742342949, 0.005027789156883955, -0.04078717902302742, -0.04004635661840439, -0.045072995126247406, 0.018580231815576553, 0.07968773692846298, -0.005106230266392231, -0.010977612808346748, -0.00824884232133627, -0.04032069444656372, 0.038279939442873, -0.0020845928229391575, -0.04487961530685425, 0.019296571612358093, 0.010777126997709274, -0.00898447260260582, -0.02452753484249115, -0.09418985992670059]], "similarity_matrix": [[1.0, 0.838, 0.8123, 0.791], [0.838, 1.0, 0.907, 0.8028], [0.8123, 0.907, 1.0, 0.7878], [0.791, 0.8028, 0.7878, 1.0]], "embedding_norm": 0.9999999403953552}]};
+
+const MODEL_COLORS = ["var(--m1)","var(--m2)","var(--m3)","var(--m4)","var(--m5)","var(--m6)"];
+
+// ---------- run meta ----------
+function renderMeta() {
+  const wrap = document.getElementById("run-meta");
+  const cells = [
+    ["Models", REPORT_DATA.models.length],
+    ["Sentences", REPORT_DATA.sentences.length],
+    ["Generated", REPORT_DATA.generated_at],
+    ["Total tokens", REPORT_DATA.models.reduce((s, m) => s + m.per_sentence.reduce((a, p) => a + p.tokens.length, 0), 0)],
+  ];
+  wrap.innerHTML = cells.map(([l, v]) => `
+    <div class="meta-cell">
+      <div class="ml">${l}</div>
+      <div class="mv">${v}</div>
+    </div>`).join("");
+}
+
+// ---------- model cards ----------
+function renderModelCards() {
+  const wrap = document.getElementById("model-cards");
+  wrap.innerHTML = REPORT_DATA.models.map((m, i) => `
+    <div class="model-card">
+      <div class="mc-color" style="background:${MODEL_COLORS[i % MODEL_COLORS.length]};"></div>
+      <div class="mc-name">${m.model_name}</div>
+      <div class="mc-stats">
+        <div><div class="lbl">Dim</div><div class="val">${m.hidden_dim}</div></div>
+        <div><div class="lbl">Max len</div><div class="val">${m.max_seq_length ?? "—"}</div></div>
+        <div><div class="lbl">Vocab</div><div class="val">${m.vocab_size?.toLocaleString() ?? "—"}</div></div>
+        <div><div class="lbl">Tokenizer</div><div class="val" style="font-size:10px;">${m.tokenizer_class}</div></div>
+      </div>
+      ${m.prefix ? `<div class="mc-prefix"><div class="pl">input prefix</div>"${m.prefix.trim()}"</div>` : ""}
+    </div>
+  `).join("");
+}
+
+// ---------- tokenization ----------
+function escapeHtml(s) {
+  return s.replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", "\"":"&quot;", "'":"&#39;" }[c]));
+}
+function classifyToken(t) {
+  if (t.startsWith("[") && t.endsWith("]")) return "special";
+  if (t.startsWith("<") && t.endsWith(">")) return "special";
+  if (t.startsWith("##")) return "subword";        // BERT/WordPiece continuation
+  if (t.startsWith("▁")) return "whole";           // SentencePiece word-start
+  if (t.startsWith("Ġ")) return "whole";           // GPT-2/RoBERTa space prefix
+  return "whole";
+}
+function renderTokens() {
+  const wrap = document.getElementById("tok-blocks");
+  wrap.innerHTML = REPORT_DATA.sentences.map((s, si) => `
+    <div class="tok-block">
+      <div class="tb-sentence">"${escapeHtml(s)}"</div>
+      ${REPORT_DATA.models.map((m, mi) => {
+        const ps = m.per_sentence[si];
+        return `
+        <div class="tok-row">
+          <div class="tr-meta">
+            <div class="tr-color" style="background:${MODEL_COLORS[mi % MODEL_COLORS.length]};"></div>
+            <div class="tr-mname">${m.model_name}</div>
+            <div class="tr-count">${ps.tokens.length} tokens</div>
+          </div>
+          <div class="tok-list">
+            ${ps.tokens.map(t => `<span class="tok ${classifyToken(t)}">${escapeHtml(t)}</span>`).join("")}
+          </div>
+        </div>`;
+      }).join("")}
+    </div>
+  `).join("");
+}
+
+// ---------- embeddings preview ----------
+function divColor(v, max) {
+  const t = Math.max(-1, Math.min(1, v / max));
+  if (t > 0) {
+    const r = Math.round(244 + (184 - 244) * t);
+    const g = Math.round(237 + (67 - 237) * t);
+    const b = Math.round(224 + (31 - 224) * t);
+    return `rgb(${r},${g},${b})`;
+  } else {
+    const k = -t;
+    const r = Math.round(244 + (45 - 244) * k);
+    const g = Math.round(237 + (74 - 237) * k);
+    const b = Math.round(224 + (92 - 224) * k);
+    return `rgb(${r},${g},${b})`;
+  }
+}
+function renderEmbeddings() {
+  const wrap = document.getElementById("emb-blocks");
+  wrap.innerHTML = REPORT_DATA.sentences.map((s, si) => {
+    const allVals = REPORT_DATA.models.flatMap(m => m.embeddings_preview[si]);
+    const max = Math.max(...allVals.map(Math.abs));
+    return `
+    <div class="emb-block">
+      <div class="eb-sentence">"${escapeHtml(s)}"</div>
+      ${REPORT_DATA.models.map((m, mi) => {
+        const cells = m.embeddings_preview[si].map(v =>
+          `<div style="background:${divColor(v, max)}" title="${v.toFixed(3)}"></div>`
+        ).join("");
+        return `
+        <div class="emb-row">
+          <div class="er-label">
+            <div style="width:24px;height:3px;background:${MODEL_COLORS[mi % MODEL_COLORS.length]};margin-bottom:4px;"></div>
+            ${m.model_name}<br>
+            <span style="color:var(--ink-faint);">first 32 / ${m.hidden_dim} dims</span>
+          </div>
+          <div class="er-cells">${cells}</div>
+        </div>`;
+      }).join("")}
+    </div>`;
+  }).join("");
+}
+
+// ---------- similarity ----------
+function simColor(v) {
+  // -0.2 cool blue, 0 paper, 1 accent
+  if (v >= 0) {
+    const t = Math.min(1, v);
+    const r = Math.round(244 + (184 - 244) * t);
+    const g = Math.round(237 + (67 - 237) * t);
+    const b = Math.round(224 + (31 - 224) * t);
+    return `rgb(${r},${g},${b})`;
+  } else {
+    const t = Math.min(1, -v / 0.5);
+    const r = Math.round(244 + (45 - 244) * t);
+    const g = Math.round(237 + (74 - 237) * t);
+    const b = Math.round(224 + (92 - 224) * t);
+    return `rgb(${r},${g},${b})`;
+  }
+}
+function renderSimilarity() {
+  const grid = document.getElementById("sim-grid");
+  grid.innerHTML = REPORT_DATA.models.map((m, mi) => {
+    const M = m.similarity_matrix;
+    const sents = REPORT_DATA.sentences;
+    let table = "<table class='sim-table'><thead><tr><th></th>";
+    sents.forEach((_, j) => table += `<th>S${j+1}</th>`);
+    table += "</tr></thead><tbody>";
+    sents.forEach((s, i) => {
+      table += `<tr><th style="text-align:right;">S${i+1}</th>`;
+      M[i].forEach((v, j) => {
+        table += `<td style="background:${simColor(v)};color:${v > 0.85 ? 'var(--paper)' : 'var(--ink)'}">${v.toFixed(2)}</td>`;
+      });
+      table += "</tr>";
+    });
+    table += "</tbody></table>";
+    return `
+    <div class="sim-card">
+      <div class="sh-color" style="background:${MODEL_COLORS[mi % MODEL_COLORS.length]};"></div>
+      <h3>${m.model_name}</h3>
+      ${table}
+      <div style="margin-top:12px;font-family:'Fraunces',serif;font-style:italic;font-size:12px;color:var(--ink-faint);">
+        ${sents.map((s, i) => `S${i+1}: ${escapeHtml(s.length > 50 ? s.slice(0, 50) + "…" : s)}`).join("&nbsp;·&nbsp;")}
+      </div>
+    </div>`;
+  }).join("");
+}
+
+// ---------- divergence ----------
+function renderDivergence() {
+  const sents = REPORT_DATA.sentences;
+  const models = REPORT_DATA.models;
+  const pairs = [];
+  for (let i = 0; i < sents.length; i++) {
+    for (let j = i + 1; j < sents.length; j++) {
+      const vals = models.map(m => m.similarity_matrix[i][j]);
+      const min = Math.min(...vals), max = Math.max(...vals);
+      const spread = max - min;
+      const mean = vals.reduce((a, b) => a + b, 0) / vals.length;
+      pairs.push({ i, j, vals, min, max, spread, mean });
+    }
+  }
+  pairs.sort((a, b) => b.spread - a.spread);
+  const top = pairs.slice(0, Math.min(5, pairs.length));
+
+  const wrap = document.getElementById("diverge-panel");
+  if (models.length < 2) {
+    wrap.innerHTML = `<p style="font-family:'Fraunces',serif;font-style:italic;color:var(--ink-soft);">Add a second model to see disagreement.</p>`;
+    return;
+  }
+  wrap.innerHTML = `
+    <h3>Top ${top.length} pairs with the largest cross-model disagreement</h3>
+    <p>The pairs below are where the models part ways most. If your real data lives in this kind of grey zone, the choice of model matters a lot — pick by testing on your own queries.</p>
+    <div class="diverge-list">
+      ${top.map(p => `
+        <div class="dl-item">
+          <div class="dl-pair">"${escapeHtml(sents[p.i])}" ↔ "${escapeHtml(sents[p.j])}"</div>
+          <div style="margin-top:6px;">
+            min ${p.min.toFixed(3)} · max ${p.max.toFixed(3)} ·
+            <span class="dl-delta">Δ ${p.spread.toFixed(3)}</span> ·
+            mean ${p.mean.toFixed(3)}
+          </div>
+          <div style="margin-top:6px;display:flex;gap:8px;flex-wrap:wrap;">
+            ${models.map((m, mi) => `<span style="font-size:10px;color:var(--ink-faint);">
+              <span style="display:inline-block;width:8px;height:8px;background:${MODEL_COLORS[mi % MODEL_COLORS.length]};margin-right:4px;"></span>
+              ${m.model_name.split('/').pop()}: ${p.vals[mi].toFixed(3)}
+            </span>`).join("")}
+          </div>
+        </div>
+      `).join("")}
+    </div>
+  `;
+}
+
+renderMeta();
+renderModelCards();
+renderTokens();
+renderEmbeddings();
+renderSimilarity();
+renderDivergence();
+</script>
+
+</body>
+</html>

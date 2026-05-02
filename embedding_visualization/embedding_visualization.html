@@ -1,0 +1,1043 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>How an Embedding Model Works</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;0,9..144,800;1,9..144,400&family=JetBrains+Mono:wght@400;500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --paper: #f4ede0;
+  --paper-dark: #e8dcc4;
+  --ink: #1a1612;
+  --ink-soft: #4a4036;
+  --ink-faint: #8a7e6f;
+  --accent: #b8431f;
+  --accent-soft: #d4634a;
+  --rule: #c9bda6;
+  --highlight: #f0d574;
+  --cool: #2d4a5c;
+  --grid: rgba(26, 22, 18, 0.06);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: 'Inter', sans-serif;
+  font-feature-settings: "ss01", "cv11";
+  line-height: 1.55;
+  overflow-x: hidden;
+}
+
+body {
+  background-image:
+    radial-gradient(circle at 20% 10%, rgba(184, 67, 31, 0.04), transparent 40%),
+    radial-gradient(circle at 80% 70%, rgba(45, 74, 92, 0.04), transparent 50%),
+    repeating-linear-gradient(0deg, var(--grid) 0 1px, transparent 1px 80px),
+    repeating-linear-gradient(90deg, var(--grid) 0 1px, transparent 1px 80px);
+  min-height: 100vh;
+}
+
+.container { max-width: 1180px; margin: 0 auto; padding: 60px 48px 120px; }
+
+/* -------- masthead -------- */
+.masthead {
+  border-top: 3px double var(--ink);
+  border-bottom: 1px solid var(--ink);
+  padding: 18px 0;
+  margin-bottom: 48px;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+.masthead .vol { font-weight: 700; color: var(--ink); }
+
+/* -------- title -------- */
+.title-block { margin-bottom: 64px; max-width: 900px; }
+.eyebrow {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 12px;
+  letter-spacing: 0.25em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin-bottom: 24px;
+  display: flex; align-items: center; gap: 14px;
+}
+.eyebrow::before, .eyebrow::after {
+  content: ""; height: 1px; background: var(--accent); flex: 0 0 32px;
+}
+.eyebrow span { flex: 0 0 auto; }
+.eyebrow::after { flex: 1; }
+
+h1 {
+  font-family: 'Fraunces', serif;
+  font-weight: 600;
+  font-size: clamp(48px, 7vw, 84px);
+  line-height: 0.95;
+  letter-spacing: -0.025em;
+  color: var(--ink);
+  font-variation-settings: "opsz" 144, "SOFT" 50;
+}
+h1 em {
+  font-style: italic;
+  font-weight: 400;
+  color: var(--accent);
+  font-variation-settings: "opsz" 144, "SOFT" 100;
+}
+
+.subtitle {
+  font-family: 'Fraunces', serif;
+  font-style: italic;
+  font-size: 22px;
+  color: var(--ink-soft);
+  margin-top: 24px;
+  font-weight: 400;
+  max-width: 680px;
+  font-variation-settings: "opsz" 36;
+}
+
+/* -------- step nav -------- */
+.stepper {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 0;
+  margin-bottom: 48px;
+  border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+}
+.step-btn {
+  background: transparent;
+  border: none;
+  border-right: 1px solid var(--rule);
+  padding: 18px 14px;
+  text-align: left;
+  cursor: pointer;
+  font-family: 'JetBrains Mono', monospace;
+  color: var(--ink-faint);
+  transition: all 0.25s ease;
+  position: relative;
+}
+.step-btn:last-child { border-right: none; }
+.step-btn:hover { background: rgba(184, 67, 31, 0.06); color: var(--ink-soft); }
+.step-btn.active {
+  color: var(--ink);
+  background: var(--paper-dark);
+}
+.step-btn.active::before {
+  content: "";
+  position: absolute; left: 0; right: 0; top: 0;
+  height: 3px; background: var(--accent);
+}
+.step-num { font-size: 11px; letter-spacing: 0.15em; color: var(--accent); margin-bottom: 4px; display: block; }
+.step-label { font-size: 13px; font-weight: 500; line-height: 1.25; display: block; }
+
+/* -------- step content -------- */
+.step-content { display: none; animation: fadeIn 0.5s ease; }
+.step-content.active { display: block; }
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.step-header {
+  display: grid;
+  grid-template-columns: 80px 1fr;
+  gap: 32px;
+  align-items: baseline;
+  margin-bottom: 28px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--rule);
+}
+.step-marker {
+  font-family: 'Fraunces', serif;
+  font-size: 64px;
+  font-style: italic;
+  font-weight: 400;
+  color: var(--accent);
+  line-height: 1;
+  font-variation-settings: "opsz" 144;
+}
+.step-title {
+  font-family: 'Fraunces', serif;
+  font-size: 34px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.1;
+  font-variation-settings: "opsz" 60;
+}
+.step-desc {
+  color: var(--ink-soft);
+  font-size: 16px;
+  margin-top: 10px;
+  max-width: 720px;
+  font-family: 'Fraunces', serif;
+  font-variation-settings: "opsz" 24;
+}
+
+/* -------- viz panels -------- */
+.viz-panel {
+  background: #faf6ec;
+  border: 1px solid var(--rule);
+  padding: 32px;
+  margin-bottom: 24px;
+  position: relative;
+}
+.viz-panel::before {
+  content: "";
+  position: absolute;
+  top: -1px; left: -1px;
+  width: 16px; height: 16px;
+  border-top: 2px solid var(--accent);
+  border-left: 2px solid var(--accent);
+}
+.viz-panel::after {
+  content: "";
+  position: absolute;
+  bottom: -1px; right: -1px;
+  width: 16px; height: 16px;
+  border-bottom: 2px solid var(--accent);
+  border-right: 2px solid var(--accent);
+}
+.panel-label {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  margin-bottom: 16px;
+  display: flex; justify-content: space-between;
+}
+
+/* -------- step 1: tokenization -------- */
+.input-text {
+  font-family: 'Fraunces', serif;
+  font-size: 32px;
+  font-style: italic;
+  color: var(--ink);
+  padding: 24px 0;
+  text-align: center;
+  border-bottom: 1px dashed var(--rule);
+  margin-bottom: 28px;
+  font-variation-settings: "opsz" 60;
+}
+.arrow-down {
+  text-align: center;
+  font-family: 'JetBrains Mono', monospace;
+  color: var(--accent);
+  margin: 12px 0;
+  font-size: 18px;
+  letter-spacing: 0.4em;
+}
+
+.tokens-row {
+  display: flex; flex-wrap: wrap; gap: 10px;
+  justify-content: center;
+  padding: 24px 0;
+}
+.token-chip {
+  font-family: 'JetBrains Mono', monospace;
+  background: var(--paper);
+  border: 1.5px solid var(--ink);
+  padding: 10px 16px;
+  font-size: 14px;
+  font-weight: 500;
+  position: relative;
+  transition: all 0.3s ease;
+}
+.token-chip.special {
+  background: var(--ink); color: var(--paper); border-color: var(--ink);
+}
+.token-chip .tok-id {
+  position: absolute;
+  top: -8px; right: -8px;
+  background: var(--accent);
+  color: var(--paper);
+  font-size: 9px;
+  padding: 2px 6px;
+  border-radius: 2px;
+  font-weight: 700;
+}
+
+/* -------- step 2: vector grid -------- */
+.token-vectors { display: flex; flex-direction: column; gap: 14px; }
+.token-vector-row {
+  display: grid;
+  grid-template-columns: 80px 1fr;
+  gap: 16px;
+  align-items: center;
+}
+.tv-label {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: right;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--ink);
+  padding: 6px 10px;
+}
+.tv-cells {
+  display: grid;
+  grid-template-columns: repeat(32, 1fr);
+  gap: 1px;
+  height: 28px;
+}
+.tv-cell {
+  transition: all 0.2s ease;
+  position: relative;
+}
+.tv-cell:hover { transform: scaleY(1.4); z-index: 5; box-shadow: 0 0 0 1px var(--ink); }
+
+.dim-axis {
+  display: grid;
+  grid-template-columns: repeat(32, 1fr);
+  margin-left: 96px;
+  margin-top: 8px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9px;
+  color: var(--ink-faint);
+  text-align: center;
+}
+.dim-axis span:nth-child(odd) { visibility: hidden; }
+
+/* -------- step 3: attention matrix -------- */
+.attention-wrap {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 20px;
+  align-items: start;
+}
+.attention-grid {
+  display: grid;
+  gap: 2px;
+  font-family: 'JetBrains Mono', monospace;
+}
+.attn-cell {
+  width: 56px; height: 56px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 11px;
+  font-weight: 500;
+  transition: all 0.2s;
+}
+.attn-cell:hover { transform: scale(1.15); z-index: 10; box-shadow: 0 0 0 2px var(--ink); }
+.attn-row-label {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  text-align: right;
+  padding-right: 8px;
+  display: flex; align-items: center; justify-content: flex-end;
+  height: 56px;
+}
+.attn-col-labels {
+  display: grid;
+  gap: 2px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  text-align: center;
+  margin-bottom: 4px;
+}
+.attn-col-labels > div { padding: 4px 0; }
+
+.attention-explainer {
+  font-family: 'Fraunces', serif;
+  font-size: 16px;
+  color: var(--ink-soft);
+  padding: 24px;
+  background: var(--paper);
+  border-left: 3px solid var(--accent);
+  font-variation-settings: "opsz" 24;
+}
+.attention-explainer p + p { margin-top: 12px; }
+
+/* -------- step 4: PCA scatter -------- */
+.scatter-wrap {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+}
+.scatter-box { background: var(--paper); border: 1px solid var(--rule); padding: 16px; }
+.scatter-box h4 {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  margin-bottom: 8px;
+}
+.scatter-box .h-note {
+  font-family: 'Fraunces', serif;
+  font-style: italic;
+  font-size: 14px;
+  color: var(--ink-soft);
+  margin-bottom: 12px;
+}
+
+/* -------- step 5: pooling -------- */
+.pooling-diagram {
+  display: grid;
+  grid-template-columns: 1fr 60px 1fr;
+  gap: 24px;
+  align-items: center;
+}
+.pool-stack {
+  display: flex; flex-direction: column; gap: 4px;
+}
+.pool-row {
+  display: grid; grid-template-columns: 60px 1fr; gap: 8px; align-items: center;
+}
+.pool-row .pl {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  text-align: right;
+  color: var(--ink-faint);
+}
+.pool-cells {
+  display: grid;
+  grid-template-columns: repeat(32, 1fr);
+  gap: 1px;
+  height: 14px;
+}
+.pool-arrow {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 24px;
+  text-align: center;
+  color: var(--accent);
+  letter-spacing: 0.1em;
+}
+.pool-arrow .label {
+  display: block; font-size: 9px;
+  letter-spacing: 0.2em; color: var(--ink-faint);
+  margin-top: 6px;
+}
+.pool-result .pool-cells { height: 36px; border: 2px solid var(--ink); }
+
+/* -------- step 6: similarity -------- */
+.sim-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 2px;
+}
+.sim-table th, .sim-table td {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  padding: 10px 8px;
+  text-align: center;
+}
+.sim-table th {
+  font-weight: 500;
+  color: var(--ink-soft);
+  background: var(--paper);
+  vertical-align: bottom;
+  max-width: 120px;
+  font-size: 10px;
+  line-height: 1.2;
+}
+.sim-table th.row-head { text-align: right; }
+.sim-table td {
+  font-weight: 600;
+  color: var(--ink);
+  border-radius: 2px;
+}
+
+.sentence-scatter { background: var(--paper); border: 1px solid var(--rule); padding: 24px; margin-top: 24px; }
+
+/* -------- footer / models comparison -------- */
+.models-section { margin-top: 96px; padding-top: 48px; border-top: 3px double var(--ink); }
+.section-header {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 24px;
+  align-items: end;
+  margin-bottom: 32px;
+}
+.section-header h2 {
+  font-family: 'Fraunces', serif;
+  font-size: 42px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-variation-settings: "opsz" 60;
+}
+.section-header h2 em { color: var(--accent); font-style: italic; font-weight: 400; }
+.section-meta {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+.models-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0;
+  border-top: 1px solid var(--ink);
+  border-left: 1px solid var(--ink);
+}
+.model-card {
+  border-right: 1px solid var(--ink);
+  border-bottom: 1px solid var(--ink);
+  padding: 28px 24px;
+  background: #faf6ec;
+}
+.model-card .mc-tag {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin-bottom: 12px;
+}
+.model-card h3 {
+  font-family: 'Fraunces', serif;
+  font-size: 22px;
+  margin-bottom: 8px;
+  font-weight: 600;
+}
+.model-card .mc-models {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 12px;
+  color: var(--ink-soft);
+  margin-bottom: 12px;
+  word-break: break-word;
+}
+.model-card p {
+  font-family: 'Fraunces', serif;
+  font-size: 15px;
+  color: var(--ink-soft);
+  line-height: 1.5;
+  font-variation-settings: "opsz" 18;
+}
+
+@media (max-width: 880px) {
+  .container { padding: 32px 20px 80px; }
+  .stepper { grid-template-columns: repeat(2, 1fr); }
+  .step-btn { border-right: 1px solid var(--rule) !important; border-bottom: 1px solid var(--rule); }
+  .scatter-wrap { grid-template-columns: 1fr; }
+  .pooling-diagram { grid-template-columns: 1fr; }
+  .pool-arrow { transform: rotate(90deg); padding: 16px 0; }
+  .step-header { grid-template-columns: 1fr; gap: 8px; }
+  .models-grid { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+
+<div class="container">
+
+  <div class="masthead">
+    <div><span class="vol">Vol. I</span> &nbsp;·&nbsp; A Field Guide to Vectors</div>
+    <div>nomic-embed-text · 768 dim · cos similarity</div>
+  </div>
+
+  <div class="title-block">
+    <div class="eyebrow"><span>An interactive walkthrough</span></div>
+    <h1>How a sentence becomes <em>a vector</em>.</h1>
+    <p class="subtitle">Six steps from raw text to a 768-dimensional point in semantic space — the same pipeline every modern embedding model runs, made visible.</p>
+  </div>
+
+  <!-- step nav -->
+  <div class="stepper" id="stepper">
+    <button class="step-btn active" data-step="1"><span class="step-num">01 / Input</span><span class="step-label">Tokenization</span></button>
+    <button class="step-btn" data-step="2"><span class="step-num">02 / Lookup</span><span class="step-label">Token embeddings</span></button>
+    <button class="step-btn" data-step="3"><span class="step-num">03 / Mix</span><span class="step-label">Self-attention</span></button>
+    <button class="step-btn" data-step="4"><span class="step-num">04 / Compare</span><span class="step-label">Before vs. after</span></button>
+    <button class="step-btn" data-step="5"><span class="step-num">05 / Pool</span><span class="step-label">Mean &amp; normalize</span></button>
+    <button class="step-btn" data-step="6"><span class="step-num">06 / Use</span><span class="step-label">Similarity</span></button>
+  </div>
+
+  <!-- step 1 -->
+  <section class="step-content active" data-step="1">
+    <div class="step-header">
+      <div class="step-marker">i.</div>
+      <div>
+        <div class="step-title">First, the words must be broken apart.</div>
+        <div class="step-desc">A tokenizer slices the input string into discrete units — whole words, subwords, or punctuation — each mapped to an integer ID. Special tokens like [CLS] and [SEP] mark the beginning and end of the sequence.</div>
+      </div>
+    </div>
+
+    <div class="viz-panel">
+      <div class="panel-label"><span>raw input</span><span>UTF-8 string</span></div>
+      <div class="input-text" id="input-text">"The cat sat on the mat"</div>
+      <div class="arrow-down">↓ &nbsp; tokenize &nbsp; ↓</div>
+      <div class="panel-label"><span>tokens + integer IDs</span><span id="tok-count"></span></div>
+      <div class="tokens-row" id="tokens-row"></div>
+    </div>
+  </section>
+
+  <!-- step 2 -->
+  <section class="step-content" data-step="2">
+    <div class="step-header">
+      <div class="step-marker">ii.</div>
+      <div>
+        <div class="step-title">Each token becomes a row of numbers.</div>
+        <div class="step-desc">The model holds a giant lookup table — one vector per token in its vocabulary. These are the raw, context-free embeddings: the word "bank" would get the same vector whether it meant a riverbank or a financial institution.</div>
+      </div>
+    </div>
+
+    <div class="viz-panel">
+      <div class="panel-label"><span>raw token vectors · first 32 of 768 dimensions</span><span>color = signed magnitude</span></div>
+      <div class="token-vectors" id="raw-vectors"></div>
+      <div class="dim-axis" id="dim-axis"></div>
+    </div>
+  </section>
+
+  <!-- step 3 -->
+  <section class="step-content" data-step="3">
+    <div class="step-header">
+      <div class="step-marker">iii.</div>
+      <div>
+        <div class="step-title">Then, every token looks at every other.</div>
+        <div class="step-desc">Self-attention is the core operation. Each token computes a weighted sum over all other tokens — including itself — letting context flow through the sequence. After many layers of this, "bank" near "river" looks nothing like "bank" near "loan".</div>
+      </div>
+    </div>
+
+    <div class="viz-panel">
+      <div class="panel-label"><span>attention weights · last layer · averaged across heads</span><span>row sums = 1.0</span></div>
+      <div class="attention-wrap">
+        <div>
+          <div class="attn-col-labels" id="attn-col-labels"></div>
+          <div style="display: grid; grid-template-columns: auto 1fr; gap: 4px;">
+            <div id="attn-row-labels" style="display: grid; gap: 2px;"></div>
+            <div class="attention-grid" id="attention-grid"></div>
+          </div>
+        </div>
+        <div class="attention-explainer">
+          <p><strong>How to read this:</strong> each row shows where one token "looks" when building its new representation.</p>
+          <p>Brighter cells = more attention paid. The diagonal-ish patterns mean tokens often attend to themselves and their neighbours, but interesting models also pull from far away.</p>
+          <p>Hover any cell to see the exact weight.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- step 4 -->
+  <section class="step-content" data-step="4">
+    <div class="step-header">
+      <div class="step-marker">iv.</div>
+      <div>
+        <div class="step-title">The vectors rearrange themselves.</div>
+        <div class="step-desc">Project the 768-dimensional token vectors down to 2D with PCA, before and after the transformer. Watch how related tokens move closer together once they've shared context.</div>
+      </div>
+    </div>
+
+    <div class="viz-panel">
+      <div class="scatter-wrap">
+        <div class="scatter-box">
+          <h4>Before · raw embeddings</h4>
+          <p class="h-note">Each token sits where its lookup-table vector lands. Independent.</p>
+          <svg id="scatter-before" viewBox="0 0 300 260" style="width: 100%; height: auto;"></svg>
+        </div>
+        <div class="scatter-box">
+          <h4>After · contextual embeddings</h4>
+          <p class="h-note">Now each token's position depends on its neighbours.</p>
+          <svg id="scatter-after" viewBox="0 0 300 260" style="width: 100%; height: auto;"></svg>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- step 5 -->
+  <section class="step-content" data-step="5">
+    <div class="step-header">
+      <div class="step-marker">v.</div>
+      <div>
+        <div class="step-title">Many vectors collapse into one.</div>
+        <div class="step-desc">To get a single vector for the whole sentence, mean-pool: average the contextual token vectors element-wise. Then divide by the L2 norm so every sentence ends up on the unit sphere — that's what makes cosine similarity well-behaved.</div>
+      </div>
+    </div>
+
+    <div class="viz-panel">
+      <div class="pooling-diagram">
+        <div class="pool-stack" id="pool-stack"></div>
+        <div class="pool-arrow">
+          μ ÷ ‖·‖
+          <span class="label">mean → normalize</span>
+        </div>
+        <div class="pool-result">
+          <div class="panel-label"><span>sentence embedding</span><span>‖v‖ = 1</span></div>
+          <div style="display: grid; grid-template-columns: 60px 1fr; gap: 8px; align-items: center;">
+            <div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; text-align: right; font-weight: 700;">v_sent</div>
+            <div class="pool-cells" id="pool-result"></div>
+          </div>
+          <p style="font-family: 'Fraunces', serif; font-style: italic; font-size: 14px; color: var(--ink-soft); margin-top: 16px; font-variation-settings: 'opsz' 18;">
+            This is what gets stored in your vector database. One row per chunk. 768 floats.
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- step 6 -->
+  <section class="step-content" data-step="6">
+    <div class="step-header">
+      <div class="step-marker">vi.</div>
+      <div>
+        <div class="step-title">The whole point: similarity in vector space.</div>
+        <div class="step-desc">Once every sentence is a unit vector, cosine similarity reduces to a dot product. Semantically related sentences point in similar directions. This is what your retriever computes at query time.</div>
+      </div>
+    </div>
+
+    <div class="viz-panel">
+      <div class="panel-label"><span>cosine similarity · pairwise across 6 sample sentences</span><span>1.0 = identical</span></div>
+      <table class="sim-table" id="sim-table"></table>
+    </div>
+
+    <div class="viz-panel">
+      <div class="panel-label"><span>same sentences · projected to 2D</span><span>PCA</span></div>
+      <svg id="sentence-scatter" viewBox="0 0 800 360" style="width: 100%; height: auto;"></svg>
+    </div>
+  </section>
+
+  <!-- models comparison -->
+  <section class="models-section">
+    <div class="section-header">
+      <h2>How to <em>compare</em> models for your data.</h2>
+      <div class="section-meta">Reference · 4 categories</div>
+    </div>
+
+    <div class="models-grid">
+      <div class="model-card">
+        <div class="mc-tag">Open-source · self-hosted</div>
+        <h3>Strong general-purpose</h3>
+        <div class="mc-models">nomic-embed-text · BAAI/bge-large · mxbai-embed-large · e5-large-v2</div>
+        <p>Run locally with sentence-transformers or Ollama. Free, private, ~768 dims. Excellent baseline; check the MTEB Retrieval leaderboard before picking.</p>
+      </div>
+      <div class="model-card">
+        <div class="mc-tag">Commercial API</div>
+        <h3>Quality without infra</h3>
+        <div class="mc-models">openai/text-embedding-3-large · cohere/embed-v3 · voyage-3</div>
+        <p>Top of the leaderboards, no GPU needed. Pay per token, data leaves your machine. Voyage often wins on retrieval; OpenAI is the easiest integration.</p>
+      </div>
+      <div class="model-card">
+        <div class="mc-tag">Lightweight · CPU-friendly</div>
+        <h3>Speed over peak quality</h3>
+        <div class="mc-models">all-MiniLM-L6-v2 · all-mpnet-base-v2 · gte-small</div>
+        <p>384-dim vectors, runs on a laptop CPU at thousands of sentences/sec. Cheap storage, fast search, perfectly fine for many RAG apps.</p>
+      </div>
+      <div class="model-card">
+        <div class="mc-tag">Specialized</div>
+        <h3>Domain or modality</h3>
+        <div class="mc-models">multilingual-e5-large · jina-embeddings-v2-code · CLIP · BioBERT-style</div>
+        <p>Match your use case: 100+ languages, source code, images + text, biomedical, legal. A specialist often beats a generalist on its home turf.</p>
+      </div>
+    </div>
+
+    <div style="margin-top: 32px; padding: 28px; background: var(--paper-dark); border-left: 4px solid var(--accent);">
+      <div style="font-family: 'JetBrains Mono', monospace; font-size: 10px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--accent); margin-bottom: 10px;">The only test that matters</div>
+      <p style="font-family: 'Fraunces', serif; font-size: 18px; line-height: 1.55; color: var(--ink); font-variation-settings: 'opsz' 24;">
+        Build a small eval set from <em style="color: var(--accent);">your</em> documents and queries — 30 to 100 query–document pairs is enough.
+        Compute <strong>recall@10</strong> and <strong>MRR</strong> for each candidate model. The winner on MTEB might lose on your domain.
+        Embedding choice should be measured, never assumed.
+      </p>
+    </div>
+  </section>
+
+</div>
+
+<!-- DATA -->
+<script>
+const EMBEDDING_DATA = {"model_name": "nomic-embed-text (simulated pipeline)", "focus_sentence": "The cat sat on the mat", "tokens": ["[CLS]", "the", "cat", "sat", "on", "the", "mat", "[SEP]"], "token_ids": [19107, 23373, 2361, 28840, 20504, 23373, 15181, 18017], "hidden_dim": 64, "n_layers": 3, "n_heads": 4, "n_dims_shown": 32, "raw_token_embeddings_preview": [[-0.0304, -0.0387, -0.2648, 0.6026, 0.2522, 0.1656, 0.3639, 0.2224, -0.227, 0.018, -0.2363, -0.2246, 0.198, 0.1771, -0.0104, 0.4924, 0.0515, 0.0107, 0.3194, -0.1346, -0.1936, 0.0595, -0.1464, 0.1382, -0.1437, 0.2762, -0.3038, -0.1082, 0.8661, -0.2771, -0.0875, 0.4818], [0.2901, -0.1051, 0.0983, 0.2357, -0.2437, 0.1005, 0.1225, -0.3649, 0.081, 0.0947, -0.0253, -0.0187, 0.1207, 0.2279, 0.3207, -0.1183, 0.1097, -0.097, 0.0554, -0.1737, 0.6915, 0.647, -0.2447, -0.0136, 0.3882, 0.5527, 0.0821, -0.0321, 0.2356, 0.142, 0.1239, 0.0635], [0.3364, 0.4546, -0.0143, -0.0763, -0.5275, -0.1302, 0.4079, 0.0021, 0.2947, -0.2716, 0.0707, 0.6067, 0.2128, 0.1994, 0.2281, -0.1942, -0.0866, 0.145, -0.3043, -0.3048, 0.1114, 0.3296, 0.1094, 0.2542, -0.1368, 0.4851, -0.2848, 0.2942, -0.287, 0.0901, 0.0884, -0.1267], [0.4189, 0.3292, 0.1357, 0.2366, 0.0249, 0.0233, -0.1285, 0.2287, 0.1397, 0.2318, 0.1058, 0.448, -0.2402, -0.0924, -0.0686, 0.4878, 0.1419, -0.1853, -0.0642, -0.5226, -0.3319, -0.0287, -0.2086, 0.4345, 1.052, -0.1702, 0.0164, -0.4338, -0.2284, 0.1422, 0.6645, -0.0355], [0.1912, -0.4488, -0.1831, -0.2808, -0.2395, -0.1733, 0.7242, 0.3395, -0.1906, -0.2979, 0.2287, 0.2474, -0.0126, -0.1527, -0.6286, 0.0698, 0.0705, 0.2888, -0.147, -0.2627, -0.0521, 0.0687, -0.2799, 0.8276, 0.2559, 0.024, -0.0994, 0.0438, 0.079, 0.2194, -0.1179, 0.0812], [0.1101, -0.1308, -0.0269, 0.0804, -0.2647, -0.0787, 0.1674, -0.5074, 0.1499, -0.0014, 0.0439, -0.0783, 0.1807, 0.1925, 0.3692, -0.1389, 0.1477, -0.1087, 0.0845, -0.1803, 0.7136, 0.6433, -0.228, -0.0157, 0.4008, 0.5515, 0.0916, -0.0328, 0.2427, 0.1416, 0.1293, 0.0632], [-0.0104, 0.2654, -0.5086, 0.031, -0.7593, 0.1516, 0.0199, -0.1484, -0.3502, 0.1195, 0.0323, 0.0494, -0.1883, -0.0429, -0.46, 0.5424, -0.0068, -0.464, 0.1183, 0.3192, 0.1834, -0.2811, -0.2953, 0.0415, -0.2988, 0.3624, 0.1237, 0.0935, -0.3995, 0.3843, -0.4539, 0.5237], [0.4832, 0.4422, 0.3036, 0.265, 0.8548, -0.3363, -0.3713, -0.3143, -0.2424, 0.7967, -0.0787, 0.1595, 0.0204, -0.1929, 0.5558, 1.0076, -0.2185, 0.816, 0.2596, 0.1626, -0.0879, 0.0734, -0.5412, 0.6329, -0.1048, -0.2743, 0.062, -0.3307, 0.3297, 0.1894, -0.2336, 0.168]], "contextual_token_embeddings_preview": [[0.683, -0.2989, 0.031, 1.9728, 0.4591, -1.2352, 1.3335, -0.7852, 1.5672, 0.5513, -0.6906, 0.1086, 0.8489, 0.8536, -0.9745, -0.5269, -0.2136, -1.0009, 0.365, -0.7926, -0.1623, -0.9706, -0.2802, 1.6208, -0.6498, -0.9592, -1.4117, -0.8784, 1.9056, 0.1194, 0.022, 0.7929], [1.0356, -1.2334, -0.2922, -0.8973, -0.7503, -0.2154, 0.9965, -1.6532, 0.957, 0.6822, -0.9743, -0.0012, 0.993, 0.6198, -0.5481, -0.9147, 0.6146, -0.9094, -0.5842, -0.3804, 2.8979, -0.3664, 0.4887, 0.3365, 0.3724, -0.3157, -0.8447, 0.4487, 1.5384, -0.1738, -1.0805, -0.1122], [1.0222, -1.0423, 0.2184, -0.7893, -0.7982, -0.937, 1.4738, -0.6318, 2.2411, -0.1938, -0.766, 2.1108, 1.2341, 1.4032, 0.8228, -0.3707, -0.4782, -0.4851, -0.4952, -0.546, 1.1222, 0.0761, 1.4709, 0.8814, -0.926, -0.4746, -2.1246, 1.2781, -0.9439, 0.7308, 0.957, -0.4228], [1.6172, 0.0308, 0.0792, -0.1607, -0.1348, -0.5615, 1.2463, -0.6903, 1.4774, 0.5368, -1.0816, 0.6095, 0.2499, 0.3151, -0.2319, 0.1635, 1.094, -1.1983, -0.1427, 0.3403, 1.2486, -0.7396, 1.0161, 1.3036, 2.0271, -2.8932, -1.1212, -0.3495, 0.6104, 0.592, 0.274, -0.5454], [0.6203, -1.5884, -0.5863, 0.5386, -0.8154, -0.9176, 1.4125, -0.6401, 1.722, 0.8478, -1.5599, 0.146, 0.9245, 0.7721, -1.9805, -0.4305, 1.759, -1.0199, -0.3649, -1.2668, -0.0923, -0.4831, 0.2521, 2.2121, 0.7089, -1.9434, -0.5737, 0.1977, 1.1652, 0.0638, -0.2905, 0.5247], [0.8898, -1.4553, -0.4068, -1.2098, -0.9864, -0.1758, 0.9697, -1.7794, 1.0439, 0.585, -0.7747, 0.0514, 1.2135, 0.749, -0.4559, -0.851, 0.8205, -0.9315, -0.4503, -0.4163, 2.7785, -0.5597, 0.5207, 0.2296, 0.4425, -0.3058, -0.8812, 0.5541, 1.5561, -0.2372, -1.1304, -0.1017], [1.0721, -0.5875, -0.9788, -1.069, -1.0061, 0.9312, 0.6128, -0.5365, 0.4397, 0.7674, 0.1303, 0.004, 1.317, 1.4772, -2.2506, 1.5296, 0.7624, -2.0301, 0.2706, 0.2233, -0.049, -0.6653, 0.071, -0.7869, 0.3026, -1.0712, -0.6444, 0.3013, -0.5057, 0.8269, 0.4303, 0.9859], [2.1462, -0.4879, 1.1145, 0.2828, 0.6548, -1.2081, -0.2739, -0.2995, 1.1279, 1.7195, -0.3116, 0.2346, 0.6704, 0.8584, 0.8796, -0.2097, 0.2025, -0.1502, -0.3051, -0.7985, 1.7577, -0.2072, -0.7165, 2.7259, -1.7095, -1.8831, -0.6835, -0.5419, 1.4234, -0.6777, -1.522, -0.4457]], "sentence_embedding_preview": [0.1964, -0.144, -0.0178, -0.0288, -0.073, -0.0934, 0.168, -0.1517, 0.2286, 0.1188, -0.1303, 0.0706, 0.1611, 0.1524, -0.1024, -0.0348, 0.0986, -0.167, -0.0369, -0.0786, 0.2054, -0.0846, 0.061, 0.1842, 0.0123, -0.2129, -0.1791, 0.0218, 0.1459, 0.0269, -0.0506, 0.0146], "raw_tokens_2d": [[-0.6402, -0.9496], [1.2331, 0.812], [0.6041, -0.6092], [0.1042, 0.9301], [0.097, -0.7856], [1.3143, 0.7743], [-0.463, -1.4927], [-2.2495, 1.3206]], "contextual_tokens_2d": [[-5.0944, -0.8485], [3.3805, 2.1918], [0.8637, -0.7958], [1.7956, -0.6992], [-3.0782, 0.5714], [3.6282, 1.9721], [1.0748, -5.8527], [-2.5701, 3.4608]], "attention_matrix": [[0.171, 0.091, 0.118, 0.102, 0.127, 0.093, 0.195, 0.103], [0.124, 0.092, 0.114, 0.136, 0.121, 0.092, 0.201, 0.121], [0.171, 0.104, 0.118, 0.129, 0.112, 0.106, 0.14, 0.12], [0.129, 0.085, 0.207, 0.128, 0.101, 0.083, 0.183, 0.084], [0.083, 0.114, 0.126, 0.172, 0.089, 0.114, 0.176, 0.125], [0.121, 0.095, 0.112, 0.138, 0.116, 0.095, 0.199, 0.123], [0.228, 0.11, 0.106, 0.092, 0.055, 0.109, 0.205, 0.094], [0.147, 0.09, 0.12, 0.121, 0.152, 0.09, 0.136, 0.145]], "sentences": ["The cat sat on the mat", "A kitten rested on the rug", "Dogs love to play fetch", "Machine learning models need data", "Neural networks learn from examples", "I had pasta for dinner last night"], "sentences_2d": [[-0.356, 0.0921], [-0.2691, -0.3712], [0.5051, -0.203], [0.1478, 0.2275], [0.0294, 0.1888], [-0.0572, 0.0658]], "similarity_matrix": [[1.0, 0.804, 0.576, 0.759, 0.84, 0.821], [0.804, 1.0, 0.641, 0.717, 0.76, 0.809], [0.576, 0.641, 1.0, 0.77, 0.765, 0.726], [0.759, 0.717, 0.77, 1.0, 0.891, 0.859], [0.84, 0.76, 0.765, 0.891, 1.0, 0.877], [0.821, 0.809, 0.726, 0.859, 0.877, 1.0]]};
+</script>
+
+<!-- RENDER -->
+<script>
+// ---------- color scales ----------
+function divergingColor(v, max) {
+  // v in [-max, max] → cool blue (-) to warm red (+), neutral cream at 0
+  const t = Math.max(-1, Math.min(1, v / max));
+  if (t > 0) {
+    // 0 → paper, 1 → accent
+    const r = Math.round(244 + (184 - 244) * t);
+    const g = Math.round(237 + (67  - 237) * t);
+    const b = Math.round(224 + (31  - 224) * t);
+    return `rgb(${r},${g},${b})`;
+  } else {
+    const k = -t;
+    const r = Math.round(244 + (45  - 244) * k);
+    const g = Math.round(237 + (74  - 237) * k);
+    const b = Math.round(224 + (92  - 224) * k);
+    return `rgb(${r},${g},${b})`;
+  }
+}
+
+function attnColor(v) {
+  // 0 → paper, max → ink
+  const t = Math.min(1, v / 0.25);
+  const r = Math.round(244 + (26  - 244) * t);
+  const g = Math.round(237 + (22  - 237) * t);
+  const b = Math.round(224 + (18  - 224) * t);
+  return `rgb(${r},${g},${b})`;
+}
+
+function simColor(v) {
+  // 0.5 → paper, 1.0 → accent
+  const t = Math.max(0, Math.min(1, (v - 0.5) / 0.5));
+  const r = Math.round(244 + (184 - 244) * t);
+  const g = Math.round(237 + (67  - 237) * t);
+  const b = Math.round(224 + (31  - 224) * t);
+  return `rgb(${r},${g},${b})`;
+}
+
+// ---------- step 1 ----------
+function renderStep1() {
+  document.getElementById("input-text").textContent = `"${EMBEDDING_DATA.focus_sentence}"`;
+  document.getElementById("tok-count").textContent = `${EMBEDDING_DATA.tokens.length} tokens`;
+  const row = document.getElementById("tokens-row");
+  row.innerHTML = "";
+  EMBEDDING_DATA.tokens.forEach((tok, i) => {
+    const chip = document.createElement("div");
+    chip.className = "token-chip" + (tok.startsWith("[") ? " special" : "");
+    chip.innerHTML = `${tok}<span class="tok-id">${EMBEDDING_DATA.token_ids[i]}</span>`;
+    chip.style.opacity = "0";
+    chip.style.transform = "translateY(8px)";
+    row.appendChild(chip);
+    setTimeout(() => {
+      chip.style.transition = "all 0.4s ease";
+      chip.style.opacity = "1";
+      chip.style.transform = "translateY(0)";
+    }, 60 * i);
+  });
+}
+
+// ---------- step 2 ----------
+function renderStep2() {
+  const wrap = document.getElementById("raw-vectors");
+  wrap.innerHTML = "";
+  const data = EMBEDDING_DATA.raw_token_embeddings_preview;
+  const flat = data.flat();
+  const max = Math.max(...flat.map(Math.abs));
+
+  EMBEDDING_DATA.tokens.forEach((tok, i) => {
+    const r = document.createElement("div");
+    r.className = "token-vector-row";
+    const lbl = document.createElement("div");
+    lbl.className = "tv-label";
+    lbl.textContent = tok;
+    const cells = document.createElement("div");
+    cells.className = "tv-cells";
+    data[i].forEach((v, j) => {
+      const c = document.createElement("div");
+      c.className = "tv-cell";
+      c.style.background = divergingColor(v, max);
+      c.title = `dim ${j}: ${v.toFixed(3)}`;
+      cells.appendChild(c);
+    });
+    r.appendChild(lbl);
+    r.appendChild(cells);
+    wrap.appendChild(r);
+  });
+
+  const axis = document.getElementById("dim-axis");
+  axis.innerHTML = "";
+  for (let i = 0; i < 32; i++) {
+    const s = document.createElement("span");
+    s.textContent = i;
+    axis.appendChild(s);
+  }
+}
+
+// ---------- step 3 ----------
+function renderStep3() {
+  const tokens = EMBEDDING_DATA.tokens;
+  const A = EMBEDDING_DATA.attention_matrix;
+
+  const colLabels = document.getElementById("attn-col-labels");
+  colLabels.style.gridTemplateColumns = `repeat(${tokens.length}, 56px)`;
+  colLabels.innerHTML = tokens.map(t => `<div>${t}</div>`).join("");
+
+  const rowLabels = document.getElementById("attn-row-labels");
+  rowLabels.innerHTML = tokens.map(t => `<div class="attn-row-label">${t}</div>`).join("");
+
+  const grid = document.getElementById("attention-grid");
+  grid.style.gridTemplateColumns = `repeat(${tokens.length}, 56px)`;
+  grid.innerHTML = "";
+  for (let i = 0; i < tokens.length; i++) {
+    for (let j = 0; j < tokens.length; j++) {
+      const v = A[i][j];
+      const c = document.createElement("div");
+      c.className = "attn-cell";
+      c.style.background = attnColor(v);
+      c.style.color = v > 0.15 ? "var(--paper)" : "var(--ink)";
+      c.textContent = v.toFixed(2);
+      c.title = `${tokens[i]} → ${tokens[j]}: ${v.toFixed(3)}`;
+      grid.appendChild(c);
+    }
+  }
+}
+
+// ---------- step 4 ----------
+function renderScatter(svgId, points2d, labels, opts = {}) {
+  const svg = document.getElementById(svgId);
+  svg.innerHTML = "";
+  const W = 300, H = 260, pad = 30;
+
+  const xs = points2d.map(p => p[0]);
+  const ys = points2d.map(p => p[1]);
+  const xMin = Math.min(...xs), xMax = Math.max(...xs);
+  const yMin = Math.min(...ys), yMax = Math.max(...ys);
+  const xR = xMax - xMin || 1, yR = yMax - yMin || 1;
+
+  const sx = x => pad + ((x - xMin) / xR) * (W - 2 * pad);
+  const sy = y => H - pad - ((y - yMin) / yR) * (H - 2 * pad);
+
+  // grid
+  for (let i = 0; i <= 4; i++) {
+    const x = pad + i * (W - 2 * pad) / 4;
+    const y = pad + i * (H - 2 * pad) / 4;
+    svg.innerHTML += `<line x1="${x}" y1="${pad}" x2="${x}" y2="${H - pad}" stroke="rgba(26,22,18,0.08)" stroke-dasharray="2 4"/>`;
+    svg.innerHTML += `<line x1="${pad}" y1="${y}" x2="${W - pad}" y2="${y}" stroke="rgba(26,22,18,0.08)" stroke-dasharray="2 4"/>`;
+  }
+
+  // axes
+  svg.innerHTML += `<line x1="${pad}" y1="${H - pad}" x2="${W - pad}" y2="${H - pad}" stroke="var(--ink-soft)" stroke-width="1"/>`;
+  svg.innerHTML += `<line x1="${pad}" y1="${pad}" x2="${pad}" y2="${H - pad}" stroke="var(--ink-soft)" stroke-width="1"/>`;
+  svg.innerHTML += `<text x="${W - pad}" y="${H - pad + 18}" text-anchor="end" fill="var(--ink-faint)" font-family="JetBrains Mono" font-size="9">PC1</text>`;
+  svg.innerHTML += `<text x="${pad - 6}" y="${pad - 6}" text-anchor="start" fill="var(--ink-faint)" font-family="JetBrains Mono" font-size="9">PC2</text>`;
+
+  // points
+  points2d.forEach((p, i) => {
+    const x = sx(p[0]), y = sy(p[1]);
+    const isSpecial = labels[i].startsWith("[");
+    svg.innerHTML += `
+      <circle cx="${x}" cy="${y}" r="6" fill="${isSpecial ? 'var(--ink)' : 'var(--accent)'}" opacity="0.9"/>
+      <circle cx="${x}" cy="${y}" r="11" fill="none" stroke="${isSpecial ? 'var(--ink)' : 'var(--accent)'}" stroke-width="1" opacity="0.3"/>
+      <text x="${x + 12}" y="${y + 4}" font-family="JetBrains Mono" font-size="11" fill="var(--ink)" font-weight="500">${labels[i]}</text>
+    `;
+  });
+}
+
+function renderStep4() {
+  renderScatter("scatter-before", EMBEDDING_DATA.raw_tokens_2d, EMBEDDING_DATA.tokens);
+  renderScatter("scatter-after",  EMBEDDING_DATA.contextual_tokens_2d, EMBEDDING_DATA.tokens);
+}
+
+// ---------- step 5 ----------
+function renderStep5() {
+  const stack = document.getElementById("pool-stack");
+  stack.innerHTML = `<div class="panel-label"><span>contextual token vectors</span><span>${EMBEDDING_DATA.tokens.length} × 32 (preview)</span></div>`;
+  const data = EMBEDDING_DATA.contextual_token_embeddings_preview;
+  const flat = data.flat();
+  const max = Math.max(...flat.map(Math.abs));
+
+  EMBEDDING_DATA.tokens.forEach((tok, i) => {
+    const r = document.createElement("div");
+    r.className = "pool-row";
+    const lbl = document.createElement("div");
+    lbl.className = "pl";
+    lbl.textContent = tok;
+    const cells = document.createElement("div");
+    cells.className = "pool-cells";
+    data[i].forEach(v => {
+      const c = document.createElement("div");
+      c.style.background = divergingColor(v, max);
+      cells.appendChild(c);
+    });
+    r.appendChild(lbl);
+    r.appendChild(cells);
+    stack.appendChild(r);
+  });
+
+  const result = document.getElementById("pool-result");
+  result.innerHTML = "";
+  const rmax = Math.max(...EMBEDDING_DATA.sentence_embedding_preview.map(Math.abs));
+  EMBEDDING_DATA.sentence_embedding_preview.forEach(v => {
+    const c = document.createElement("div");
+    c.style.background = divergingColor(v, rmax);
+    c.title = v.toFixed(3);
+    result.appendChild(c);
+  });
+}
+
+// ---------- step 6 ----------
+function renderStep6() {
+  const table = document.getElementById("sim-table");
+  const sents = EMBEDDING_DATA.sentences;
+  const M = EMBEDDING_DATA.similarity_matrix;
+
+  let html = "<thead><tr><th></th>";
+  sents.forEach((s, i) => html += `<th>S${i + 1}</th>`);
+  html += "</tr></thead><tbody>";
+
+  sents.forEach((s, i) => {
+    html += `<tr><th class="row-head">S${i + 1} · <em style="font-family:Fraunces,serif;font-style:italic;font-weight:400;color:var(--ink-soft);">${s.length > 28 ? s.slice(0, 28) + '…' : s}</em></th>`;
+    M[i].forEach((v, j) => {
+      const bg = simColor(v);
+      const fg = v > 0.85 ? "var(--paper)" : "var(--ink)";
+      html += `<td style="background:${bg};color:${fg};">${v.toFixed(2)}</td>`;
+    });
+    html += "</tr>";
+  });
+  html += "</tbody>";
+  table.innerHTML = html;
+
+  // sentence scatter
+  const svg = document.getElementById("sentence-scatter");
+  svg.innerHTML = "";
+  const W = 800, H = 360, pad = 50;
+  const pts = EMBEDDING_DATA.sentences_2d;
+  const xs = pts.map(p => p[0]);
+  const ys = pts.map(p => p[1]);
+  const xMin = Math.min(...xs), xMax = Math.max(...xs);
+  const yMin = Math.min(...ys), yMax = Math.max(...ys);
+  const xR = (xMax - xMin) * 1.4 || 1;
+  const yR = (yMax - yMin) * 1.4 || 1;
+  const xMid = (xMax + xMin) / 2;
+  const yMid = (yMax + yMin) / 2;
+
+  const sx = x => pad + ((x - xMid + xR / 2) / xR) * (W - 2 * pad);
+  const sy = y => H - pad - ((y - yMid + yR / 2) / yR) * (H - 2 * pad);
+
+  for (let i = 0; i <= 6; i++) {
+    const x = pad + i * (W - 2 * pad) / 6;
+    svg.innerHTML += `<line x1="${x}" y1="${pad}" x2="${x}" y2="${H - pad}" stroke="rgba(26,22,18,0.06)" stroke-dasharray="2 4"/>`;
+  }
+  for (let i = 0; i <= 4; i++) {
+    const y = pad + i * (H - 2 * pad) / 4;
+    svg.innerHTML += `<line x1="${pad}" y1="${y}" x2="${W - pad}" y2="${y}" stroke="rgba(26,22,18,0.06)" stroke-dasharray="2 4"/>`;
+  }
+
+  svg.innerHTML += `<line x1="${pad}" y1="${H - pad}" x2="${W - pad}" y2="${H - pad}" stroke="var(--ink-soft)"/>`;
+  svg.innerHTML += `<line x1="${pad}" y1="${pad}" x2="${pad}" y2="${H - pad}" stroke="var(--ink-soft)"/>`;
+
+  // group colors — first 2 are about cats, next 2 about ML, then dogs / pasta
+  const groupColors = ["var(--accent)", "var(--accent)", "var(--cool)", "#5a4a8a", "#5a4a8a", "#7a6034"];
+
+  pts.forEach((p, i) => {
+    const x = sx(p[0]), y = sy(p[1]);
+    const c = groupColors[i] || "var(--ink)";
+    svg.innerHTML += `
+      <circle cx="${x}" cy="${y}" r="20" fill="${c}" opacity="0.15"/>
+      <circle cx="${x}" cy="${y}" r="9" fill="${c}"/>
+      <circle cx="${x}" cy="${y}" r="9" fill="none" stroke="var(--paper)" stroke-width="2"/>
+      <text x="${x + 16}" y="${y + 5}" font-family="Fraunces" font-style="italic" font-size="14" fill="var(--ink)">${EMBEDDING_DATA.sentences[i]}</text>
+    `;
+  });
+}
+
+// ---------- nav ----------
+function showStep(n) {
+  document.querySelectorAll(".step-btn").forEach(b => b.classList.toggle("active", b.dataset.step === String(n)));
+  document.querySelectorAll(".step-content").forEach(s => s.classList.toggle("active", s.dataset.step === String(n)));
+  ({ "1": renderStep1, "2": renderStep2, "3": renderStep3, "4": renderStep4, "5": renderStep5, "6": renderStep6 })[String(n)]();
+}
+
+document.getElementById("stepper").addEventListener("click", e => {
+  const btn = e.target.closest(".step-btn");
+  if (btn) showStep(btn.dataset.step);
+});
+
+// initial render
+renderStep1();
+</script>
+
+</body>
+</html>
